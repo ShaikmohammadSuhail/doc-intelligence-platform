@@ -30,6 +30,7 @@ from app.detector import (
     detect_stamps_and_signatures,
 )
 from app.extractor import extract_and_map
+from app.extractor_v2 import extract_and_map_v2
 from app.ingest import ingest_document
 from app.llm_assist import llm_validation_verdict
 from app.ocr import run_ocr
@@ -858,13 +859,39 @@ async def verify_document(
             seed_text, "central::pan_v1",
             tokens=ocr_seed.get("tokens", []),
         )
+        
+        # Step 4a: Improved extraction with gibberish detection
+        print("[STEP 4a] Running improved extraction v2...")
+        improved_extraction = extract_and_map_v2(
+            seed_text, "central::pan_v1",
+            tokens=ocr_seed.get("tokens", []),
+        )
+        imp_ef = improved_extraction.get("extracted_fields", {})
+        
+        # Merge results - prefer improved version if confidence is higher
         fb_ef = fb_extraction.get("extracted_fields", {})
+        
+        def merge_field(field_name, old_field, new_field):
+            """Merge field results, preferring higher confidence."""
+            old_val = old_field.get("value", "")
+            old_conf = old_field.get("confidence", 0.0)
+            new_val = new_field.get("value", "")
+            new_conf = new_field.get("confidence", 0.0)
+            
+            # Prefer new extraction if it has higher confidence and non-empty
+            if new_val and new_conf > old_conf:
+                return {"value": new_val, "confidence": new_conf, "source": "extractor_v2"}
+            elif old_val:
+                return {"value": old_val, "confidence": old_conf, "source": "rule"}
+            return {"value": "", "confidence": 0.0, "source": "none"}
+        
         extracted_fields = {
-            "name":        {**{"value": "", "confidence": 0.0, "source": "rule"}, **fb_ef.get("name", {})},
-            "father_name": {**{"value": "", "confidence": 0.0, "source": "rule"}, **fb_ef.get("father_name", {})},
-            "dob":         {**{"value": "", "confidence": 0.0, "source": "rule"}, **fb_ef.get("dob", {})},
-            "pan_number":  {**{"value": "", "confidence": 0.0, "source": "rule"}, **fb_ef.get("pan_number", {})},
+            "name":        merge_field("name", fb_ef.get("name", {}), imp_ef.get("name", {})),
+            "father_name": merge_field("father_name", fb_ef.get("father_name", {}), imp_ef.get("father_name", {})),
+            "dob":         merge_field("dob", fb_ef.get("dob", {}), imp_ef.get("dob", {})),
+            "pan_number":  merge_field("pan_number", fb_ef.get("pan_number", {}), imp_ef.get("pan_number", {})),
         }
+        
         fb_mapped = fb_extraction.get("mapped_fields") or {}
         mapped_fields = {
             "full_name":            extracted_fields["name"]["value"],
@@ -875,6 +902,7 @@ async def verify_document(
         }
         pan_val = extracted_fields["pan_number"]["value"]
         print(f"[STEP 4] Rule-based: pan='{pan_val}' name='{extracted_fields['name']['value']}'")
+        print(f"[STEP 4a] Improved extraction confidence: {improved_extraction.get('overall_confidence', 0)}")
 
         # Step 4a: Address extraction from document
         print("[STEP 4a] Extracting address and PIN code...")

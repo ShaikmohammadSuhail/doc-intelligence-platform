@@ -5,7 +5,7 @@ Supports Indian address formats and validates PIN codes.
 """
 import re
 import json
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 
 
 # Indian state/UT list
@@ -29,6 +29,22 @@ ADDRESS_KEYWORDS = [
 
 # PIN code pattern (6 digits, first digit 1-9)
 PINCODE_PATTERN = re.compile(r'\b[1-9][0-9]{5}\b')
+
+# Hindi text pattern for filtering
+HINDI_PATTERN = re.compile(r'[\u0900-\u097F]+')
+
+# Common Hindi words that appear in addresses (to filter out)
+HINDI_COMMON_WORDS = {
+    'विभाग', 'भारत', 'सरकार', 'आयकर', 'स्थायी', 'लेखा', 'संख्या',
+    'कार्ड', 'नाम', 'पिता', 'का', 'जन्म', 'तिथि', 'पता', 'निवास'
+}
+
+# Gibberish detection for addresses
+ADDRESS_GIBBERISH_PATTERNS = [
+    re.compile(r'[^\w\s,\-\./\\\u0900-\u097F]{3,}'),  # Too many special chars
+    re.compile(r'\d{10,}'),  # Too many digits in a row
+    re.compile(r'[a-z]{15,}'),  # Long lowercase strings
+]
 
 
 def extract_address(ocr_text: str, tokens: Optional[List[Dict]] = None) -> Dict[str, Any]:
@@ -241,8 +257,13 @@ def _contains_state(text: str) -> bool:
 
 def _clean_address(address: str) -> str:
     """Clean and normalize address string."""
+    # First use the advanced cleaner
+    cleaned, _ = clean_address_text(address)
+    if not cleaned:
+        return ""
+    
     # Remove extra whitespace
-    address = re.sub(r'\s+', ' ', address).strip()
+    address = re.sub(r'\s+', ' ', cleaned).strip()
     
     # Remove common OCR artifacts
     address = re.sub(r'[_|•·]', '', address)
@@ -305,6 +326,46 @@ def _calculate_address_confidence(address: str, pincode: str, state: str) -> flo
             score += 0.1
     
     return round(min(score, 1.0), 2)
+
+
+def clean_address_text(text: str) -> Tuple[str, float]:
+    """
+    Clean address text by removing Hindi words and gibberish.
+    Returns (cleaned_text, confidence_score)
+    """
+    if not text:
+        return "", 0.0
+    
+    original = text.strip()
+    
+    # Check for gibberish patterns
+    for pattern in ADDRESS_GIBBERISH_PATTERNS:
+        if pattern.search(original):
+            return "", 0.1
+    
+    # Remove common Hindi words
+    cleaned = original
+    for hindi_word in HINDI_COMMON_WORDS:
+        cleaned = cleaned.replace(hindi_word, '')
+    
+    # Remove standalone Hindi text (more than 3 consecutive Hindi chars)
+    cleaned = HINDI_PATTERN.sub('', cleaned)
+    
+    # Clean up whitespace and special chars
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    cleaned = re.sub(r'[@#$%^&*()_+=\[\]{}|;:"<>?/~`]', '', cleaned)
+    
+    # Remove excessive dots
+    cleaned = re.sub(r'\.{2,}', '', cleaned)
+    
+    # Calculate confidence based on how much we had to remove
+    if len(cleaned) < len(original) * 0.3:
+        # Removed too much, likely mostly Hindi/gibberish
+        return "", 0.2
+    
+    confidence = min(1.0, len(cleaned) / max(len(original), 1))
+    
+    return cleaned, confidence
 
 
 def validate_pincode(pincode: str) -> Dict[str, Any]:
