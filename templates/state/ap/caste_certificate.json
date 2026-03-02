@@ -1,0 +1,19 @@
+{
+  "template_id": "state::AP::caste_cert_v1",
+  "namespace": "state::AP",
+  "doc_name": "AP Caste Certificate",
+  "version": "1",
+  "keywords": ["caste certificate", "andhra pradesh", "community", "sub-caste", "revenue department", "mandal"],
+  "fields": {
+    "name": {"regex": "[A-Za-z ]{3,60}", "required": true},
+    "caste": {"regex": "[A-Za-z ]{2,50}", "required": true},
+    "certificate_number": {"regex": "[A-Z0-9/-]{6,20}", "required": true},
+    "father_name": {"regex": "[A-Za-z ]{3,50}", "required": false}
+  },
+  "central_mapping": {
+    "name": "full_name",
+    "caste": "category",
+    "certificate_number": "document_number",
+    "father_name": "parent_guardian_name"
+  }
+}

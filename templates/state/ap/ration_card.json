@@ -1,0 +1,19 @@
+{
+  "template_id": "state::AP::ration_card_v1",
+  "namespace": "state::AP",
+  "doc_name": "AP Ration Card",
+  "version": "1",
+  "keywords": ["ration card", "andhra pradesh", "civil supplies", "family", "food security"],
+  "fields": {
+    "card_number": {"regex": "[A-Z0-9]{8,16}", "required": true},
+    "head_of_family": {"regex": "[A-Za-z ]{3,60}", "required": true},
+    "category": {"regex": "APL|BPL|AAY|PHH|EPHH", "required": false},
+    "address": {"regex": ".{10,200}", "required": false}
+  },
+  "central_mapping": {
+    "card_number": "document_number",
+    "head_of_family": "full_name",
+    "category": "category",
+    "address": "address"
+  }
+}

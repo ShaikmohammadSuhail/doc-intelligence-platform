@@ -1,0 +1,58 @@
+{
+  "template_id": "central::aadhaar_v1",
+  "namespace": "central",
+  "doc_name": "Aadhaar Card",
+  "version": "1",
+  "keywords": [
+    "aadhaar", "aadhar", "unique identification",
+    "uidai", "आधार", "government of india",
+    "12 digit", "VID"
+  ],
+  "formats": ["pvc_card", "letter", "e_aadhaar"],
+  "fields": {
+    "aadhaar_number": {
+      "regex": "^([2-9Xx*]{4}\\s?[0-9Xx*]{4}\\s?[0-9]{4})$",
+      "required": true,
+      "description": "12-digit Aadhaar number (may be masked)"
+    },
+    "name": {
+      "regex": "[A-Za-z ]{2,60}",
+      "required": true
+    },
+    "dob": {
+      "regex": "\\d{2}[/\\-\\.]\\d{2}[/\\-\\.]\\d{4}",
+      "required": true
+    },
+    "gender": {
+      "regex": "^(Male|Female|Transgender)$",
+      "required": true
+    },
+    "vid": {
+      "regex": "^\\d{4}\\s\\d{4}\\s\\d{4}\\s\\d{4}$",
+      "required": false,
+      "description": "16-digit Virtual ID (optional)"
+    }
+  },
+  "central_mapping": {
+    "aadhaar_number": "document_number",
+    "name": "full_name",
+    "dob": "date_of_birth",
+    "gender": "gender"
+  },
+  "layout": {
+    "aspect_ratio": 1.586,
+    "color_theme": "blue_saffron",
+    "security_features": [
+      "hologram",
+      "guilloche_pattern",
+      "ghost_image",
+      "microtext",
+      "qr_code"
+    ]
+  },
+  "legal": {
+    "storage_restriction": "Must mask first 8 digits before storage",
+    "authority": "UIDAI - Unique Identification Authority of India",
+    "act": "Aadhaar Act 2016"
+  }
+}

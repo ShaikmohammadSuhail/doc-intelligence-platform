@@ -1,0 +1,19 @@
+{
+  "template_id": "central::pan_v1",
+  "namespace": "central",
+  "doc_name": "PAN Card",
+  "version": "1",
+  "keywords": ["permanent", "account number", "income tax", "income", "tax", "department", "india", "pan"],
+  "fields": {
+    "name": {"regex": "[A-Z ]{5,50}", "required": true},
+    "father_name": {"regex": "[A-Z ]{5,50}", "required": true},
+    "dob": {"regex": "\\d{2}/\\d{2}/\\d{4}", "required": true},
+    "pan_number": {"regex": "[A-Z]{5}[0-9]{4}[A-Z]", "required": true}
+  },
+  "central_mapping": {
+    "name": "full_name",
+    "dob": "date_of_birth",
+    "pan_number": "document_number",
+    "father_name": "parent_guardian_name"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "template_id": "central::voter_id_v1",
+  "namespace": "central",
+  "doc_name": "Voter ID (EPIC)",
+  "version": "1",
+  "keywords": ["election commission of india", "electors photo identity card", "epic", "voter", "constituency"],
+  "fields": {
+    "name": {"regex": "[A-Za-z ]{3,50}", "required": true},
+    "father_husband_name": {"regex": "[A-Za-z ]{3,50}", "required": false},
+    "epic_number": {"regex": "[A-Z]{3}[0-9]{7}", "required": true},
+    "dob": {"regex": "\\d{2}/\\d{2}/\\d{4}", "required": false}
+  },
+  "central_mapping": {
+    "name": "full_name",
+    "father_husband_name": "parent_guardian_name",
+    "epic_number": "document_number",
+    "dob": "date_of_birth"
+  }
+}

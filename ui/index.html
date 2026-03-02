@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Operator Review UI</title>
+</head>
+<body>
+    <h1>Document Verification Operator UI</h1>
+    <div id="status" style="font-weight: bold; margin-bottom: 10px;"></div>
+
+    <!-- 1. Upload Section -->
+    <div style="border: 1px solid black; padding: 10px; margin-bottom: 20px;">
+        <h2>Upload & Verify</h2>
+        <input type="file" id="fileInput">
+        <button onclick="uploadDoc()">Upload & Verify</button>
+        <pre id="uploadResponse"></pre>
+    </div>
+
+    <!-- 2. Queue Section -->
+    <div style="border: 1px solid black; padding: 10px; margin-bottom: 20px;">
+        <h2>Pending Queue</h2>
+        <button onclick="loadQueue()">Load Queue</button>
+        <ul id="queueList"></ul>
+    </div>
+
+    <!-- 3. Review & Correction Section -->
+    <div id="reviewSection" style="border: 1px solid black; padding: 10px; display: none;">
+        <h2>Review & Correct</h2>
+        <div id="docMeta"></div>
+        <div id="fieldsContainer"></div>
+        <br>
+        <button onclick="submitCorrections()">Submit Corrections</button>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000/v1';
+        let currentDocId = null;
+
+        function setStatus(msg, isError = false) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.innerText = msg;
+            statusDiv.style.color = isError ? 'red' : 'green';
+        }
+
+        async function uploadDoc() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) {
+                setStatus('Select a file first', true);
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('operator_id', 'op1');
+
+            setStatus('Uploading...');
+            try {
+                const response = await fetch(`${API_BASE}/verify`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const result = await response.json();
+                document.getElementById('uploadResponse').innerText = JSON.stringify(result, null, 2);
+                setStatus('Upload successful');
+            } catch (err) {
+                setStatus('Upload error: ' + err.message, true);
+            }
+        }
+
+        async function loadQueue() {
+            setStatus('Loading queue...');
+            try {
+                const response = await fetch(`${API_BASE}/queue`);
+                const result = await response.json();
+                const list = document.getElementById('queueList');
+                list.innerHTML = '';
+                const docs = Array.isArray(result) ? result : (result.documents || []);
+
+                docs.forEach(doc => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<a href="#" onclick="loadDocument('${doc.id}')">${doc.id}</a> | Status: ${doc.status} | Template: ${doc.template_id}`;
+                    list.appendChild(li);
+                });
+                setStatus(`Queue loaded (${docs.length})`);
+            } catch (err) {
+                setStatus('Queue load error: ' + err.message, true);
+            }
+        }
+
+        async function loadDocument(docId) {
+            setStatus('Loading document details...');
+            try {
+                const response = await fetch(`${API_BASE}/documents/${docId}`);
+                const doc = await response.json();
+                if (doc.status === 'error') {
+                    setStatus('Document load error: ' + (doc.error || 'unknown_error'), true);
+                    return;
+                }
+                currentDocId = docId;
+
+                document.getElementById('reviewSection').style.display = 'block';
+                document.getElementById('docMeta').innerText = `Editing ID: ${docId}`;
+                
+                const container = document.getElementById('fieldsContainer');
+                container.innerHTML = '';
+                
+                const fields = doc.extracted_fields || {};
+                for (const [key, data] of Object.entries(fields)) {
+                    const div = document.createElement('div');
+                    div.style.marginBottom = '5px';
+                    div.innerHTML = `
+                        <label>${key}: </label>
+                        <input type="text" data-field="${key}" value="${data.value || ''}">
+                        <span>(Conf: ${data.confidence || 0})</span>
+                    `;
+                    container.appendChild(div);
+                }
+                setStatus('Document loaded');
+            } catch (err) {
+                setStatus('Document load error: ' + err.message, true);
+            }
+        }
+
+        async function submitCorrections() {
+            if (!currentDocId) return;
+
+            const inputs = document.querySelectorAll('#fieldsContainer input');
+            const corrections = Array.from(inputs).map(input => ({
+                field_name: input.getAttribute('data-field'),
+                corrected_value: input.value
+            }));
+
+            const payload = {
+                doc_id: currentDocId,
+                corrections: corrections,
+                operator_id: "op1"
+            };
+
+            setStatus('Submitting corrections...');
+            try {
+                const response = await fetch(`${API_BASE}/correct`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    setStatus('Corrections submitted successfully');
+                    document.getElementById('reviewSection').style.display = 'none';
+                    loadQueue();
+                } else {
+                    setStatus('Submit failed: ' + (result.error || 'unknown_error'), true);
+                }
+            } catch (err) {
+                setStatus('Submit error: ' + err.message, true);
+            }
+        }
+    </script>
+</body>
+</html>

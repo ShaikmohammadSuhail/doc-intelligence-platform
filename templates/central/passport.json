@@ -1,0 +1,21 @@
+{
+  "template_id": "central::passport_v1",
+  "namespace": "central",
+  "doc_name": "Indian Passport",
+  "version": "1",
+  "keywords": ["republic of india", "passport", "ministry of external affairs", "nationality", "indian"],
+  "fields": {
+    "surname": {"regex": "[A-Z ]{2,40}", "required": true},
+    "given_names": {"regex": "[A-Z ]{2,60}", "required": true},
+    "passport_number": {"regex": "[A-Z][0-9]{7}", "required": true},
+    "dob": {"regex": "\\d{2}/\\d{2}/\\d{4}", "required": true},
+    "expiry_date": {"regex": "\\d{2}/\\d{2}/\\d{4}", "required": true}
+  },
+  "central_mapping": {
+    "surname": "full_name",
+    "given_names": "given_names",
+    "passport_number": "document_number",
+    "dob": "date_of_birth",
+    "expiry_date": "expiry_date"
+  }
+}

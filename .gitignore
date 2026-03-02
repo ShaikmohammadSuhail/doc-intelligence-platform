@@ -1,0 +1,68 @@
+# ── Secrets ───────────────────────────────────────────────────────────────────
+.env
+*.env.*
+secrets/
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# ── Virtual environment ───────────────────────────────────────────────────────
+venv/
+.venv/
+env/
+ENV/
+
+# ── Data / uploads (never commit user documents) ──────────────────────────────
+data/uploads/
+data/OCR TEST/
+data/doc_hashes.json
+data/offline_queue.db
+*.db
+*.sqlite
+
+# ── Model weights (large binary files) ───────────────────────────────────────
+models/
+*.pth
+*.pt
+*.onnx
+*.pkl
+*.h5
+
+# ── PaddleOCR model cache ─────────────────────────────────────────────────────
+.paddleocr/
+
+# ── Node / Frontend build artifacts ──────────────────────────────────────────
+DocVerify Web App Frontend/node_modules/
+DocVerify Web App Frontend/dist/
+DocVerify Web App Frontend/.vite/
+*.tsbuildinfo
+
+# ── IDE / OS ──────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Archives ─────────────────────────────────────────────────────────────────
+*.zip
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Pytest / coverage ─────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
