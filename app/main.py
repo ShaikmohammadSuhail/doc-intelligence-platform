@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import time
 from contextlib import asynccontextmanager
@@ -871,19 +872,74 @@ async def verify_document(
         # Merge results - prefer improved version if confidence is higher
         fb_ef = fb_extraction.get("extracted_fields", {})
         
+        def is_valid_name_v2(name: str) -> bool:
+            """Strong validation for names - rejects obvious garbage."""
+            if not name or len(name) < 3:
+                return False
+            # Reject if too long (likely concatenated garbage)
+            if len(name) > 30:
+                return False
+            # Must have at least 2 words (first + last)
+            words = name.split()
+            if len(words) < 2:
+                return False
+            # Check for gibberish - no vowels or too many consonants
+            vowels = sum(1 for c in name.lower() if c in 'aeiou')
+            if vowels == 0 or vowels / len(name) < 0.15:
+                return False
+            # Reject if contains digits
+            if any(c.isdigit() for c in name):
+                return False
+            # Reject mixed scripts (Hindi + English)
+            has_hindi = bool(re.search(r'[\u0900-\u097F]', name))
+            has_english = bool(re.search(r'[A-Za-z]', name))
+            if has_hindi and has_english:
+                return False
+            return True
+        
+        def is_valid_pan_v2(pan: str) -> bool:
+            """Validate PAN format strictly."""
+            if not pan or len(pan) != 10:
+                return False
+            # Must match exact pattern
+            if not re.match(r'^[A-Z]{5}[0-9]{4}[A-Z]$', pan):
+                return False
+            # 3rd char must be valid holder type
+            if pan[3] not in 'PCHFATBLJG':
+                return False
+            return True
+        
         def merge_field(field_name, old_field, new_field):
-            """Merge field results, preferring higher confidence."""
+            """Merge field results with strong validation."""
             old_val = old_field.get("value", "")
             old_conf = old_field.get("confidence", 0.0)
             new_val = new_field.get("value", "")
             new_conf = new_field.get("confidence", 0.0)
             
-            # Prefer new extraction if it has higher confidence and non-empty
-            if new_val and new_conf > old_conf:
+            # Validate based on field type
+            if field_name in ["name", "father_name"]:
+                old_valid = is_valid_name_v2(old_val)
+                new_valid = is_valid_name_v2(new_val)
+            elif field_name == "pan_number":
+                old_valid = is_valid_pan_v2(old_val)
+                new_valid = is_valid_pan_v2(new_val)
+            else:
+                old_valid = bool(old_val)
+                new_valid = bool(new_val)
+            
+            # Prefer valid results over invalid
+            if new_valid and not old_valid:
                 return {"value": new_val, "confidence": new_conf, "source": "extractor_v2"}
-            elif old_val:
+            elif old_valid and not new_valid:
                 return {"value": old_val, "confidence": old_conf, "source": "rule"}
-            return {"value": "", "confidence": 0.0, "source": "none"}
+            # If both valid, prefer higher confidence
+            elif new_valid and new_conf > old_conf:
+                return {"value": new_val, "confidence": new_conf, "source": "extractor_v2"}
+            elif old_valid:
+                return {"value": old_val, "confidence": old_conf, "source": "rule"}
+            
+            # Neither is valid - return empty to force review
+            return {"value": "", "confidence": 0.0, "source": "none", "needs_review": True}
         
         extracted_fields = {
             "name":        merge_field("name", fb_ef.get("name", {}), imp_ef.get("name", {})),
@@ -891,6 +947,49 @@ async def verify_document(
             "dob":         merge_field("dob", fb_ef.get("dob", {}), imp_ef.get("dob", {})),
             "pan_number":  merge_field("pan_number", fb_ef.get("pan_number", {}), imp_ef.get("pan_number", {})),
         }
+        
+        # Step 4b: LLM fallback if rule-based extraction failed
+        needs_llm = (
+            not extracted_fields["name"]["value"] or
+            not extracted_fields["father_name"]["value"] or
+            not extracted_fields["pan_number"]["value"]
+        )
+        
+        if needs_llm:
+            print("[STEP 4b] Rule-based extraction incomplete, trying LLM fallback...")
+            try:
+                from app.llm_assist import extract_pan_fields_with_llm
+                llm_result = extract_pan_fields_with_llm(seed_text)
+                llm_fields = llm_result.get("fields", {})
+                
+                if llm_fields:
+                    if not extracted_fields["name"]["value"] and llm_fields.get("name"):
+                        extracted_fields["name"] = {
+                            "value": llm_fields["name"],
+                            "confidence": 0.85,
+                            "source": "llm_fallback"
+                        }
+                    if not extracted_fields["father_name"]["value"] and llm_fields.get("father_name"):
+                        extracted_fields["father_name"] = {
+                            "value": llm_fields["father_name"],
+                            "confidence": 0.85,
+                            "source": "llm_fallback"
+                        }
+                    if not extracted_fields["pan_number"]["value"] and llm_fields.get("pan_number"):
+                        extracted_fields["pan_number"] = {
+                            "value": llm_fields["pan_number"],
+                            "confidence": 0.90,
+                            "source": "llm_fallback"
+                        }
+                    if not extracted_fields["dob"]["value"] and llm_fields.get("dob"):
+                        extracted_fields["dob"] = {
+                            "value": llm_fields["dob"],
+                            "confidence": 0.85,
+                            "source": "llm_fallback"
+                        }
+                    print(f"[STEP 4b] LLM extracted: {list(llm_fields.keys())}")
+            except Exception as llm_err:
+                print(f"[STEP 4b] LLM fallback failed: {llm_err}")
         
         fb_mapped = fb_extraction.get("mapped_fields") or {}
         mapped_fields = {
@@ -901,7 +1000,7 @@ async def verify_document(
             **fb_mapped,
         }
         pan_val = extracted_fields["pan_number"]["value"]
-        print(f"[STEP 4] Rule-based: pan='{pan_val}' name='{extracted_fields['name']['value']}'")
+        print(f"[STEP 4] Final extraction: pan='{pan_val}' name='{extracted_fields['name']['value']}'")
         print(f"[STEP 4a] Improved extraction confidence: {improved_extraction.get('overall_confidence', 0)}")
 
         # Step 4a: Address extraction from document

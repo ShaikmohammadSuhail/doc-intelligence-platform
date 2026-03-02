@@ -157,3 +157,62 @@ def llm_validation_verdict(fields: dict) -> dict:
     if not verdict:
         verdict = (result["content"] or "LLM response unavailable").strip()
     return {"verdict": verdict, "decision": decision, "error": None}
+
+
+def extract_pan_fields_with_llm(ocr_text: str) -> dict:
+    """
+    Use LLM to extract PAN fields from OCR text.
+    This is a fallback when rule-based extraction fails.
+    """
+    prompt = (
+        "Extract information from this PAN card OCR text. "
+        "The OCR may contain errors, Hindi text, and garbage. "
+        "Return ONLY valid English names and a properly formatted PAN number.\n\n"
+        "Rules:\n"
+        "1. Name should be 2-4 English words, max 30 characters\n"
+        "2. Father Name should be 2-4 English words, max 30 characters\n"
+        "3. PAN Number must be exactly 10 chars: 5 letters + 4 digits + 1 letter\n"
+        "4. DOB should be DD/MM/YYYY format\n"
+        "5. If a field is unclear or garbage, return empty string\n\n"
+        "OCR Text:\n"
+        f"{ocr_text}\n\n"
+        "Return JSON with keys: name, father_name, pan_number, dob"
+    )
+    
+    result = _groq_chat(prompt, temperature=0.1)
+    if not result["ok"]:
+        return {"fields": {}, "error": result["error"]}
+    
+    fields = _extract_json_object(result["content"])
+    if not isinstance(fields, dict):
+        return {"fields": {}, "error": "invalid_response_format"}
+    
+    # Validate and normalize
+    cleaned = {}
+    
+    # Clean name
+    name = fields.get("name", "")
+    if name and len(name) <= 30 and re.match(r'^[A-Za-z\s]{3,30}$', name):
+        words = name.split()
+        if len(words) >= 2:
+            cleaned["name"] = " ".join(word.capitalize() for word in words)
+    
+    # Clean father name
+    father = fields.get("father_name", "")
+    if father and len(father) <= 30 and re.match(r'^[A-Za-z\s]{3,30}$', father):
+        words = father.split()
+        if len(words) >= 2:
+            cleaned["father_name"] = " ".join(word.capitalize() for word in words)
+    
+    # Clean PAN
+    pan = fields.get("pan_number", "").upper().replace(" ", "")
+    if re.match(r'^[A-Z]{5}[0-9]{4}[A-Z]$', pan):
+        cleaned["pan_number"] = pan
+    
+    # Clean DOB
+    dob = fields.get("dob", "")
+    dob_match = re.search(r'(\d{2})[/\-](\d{2})[/\-](\d{4})', dob)
+    if dob_match:
+        cleaned["dob"] = f"{dob_match.group(1)}/{dob_match.group(2)}/{dob_match.group(3)}"
+    
+    return {"fields": cleaned, "raw": result["content"], "error": None}
